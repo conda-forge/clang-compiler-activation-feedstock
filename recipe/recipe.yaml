@@ -1,27 +1,21 @@
-{% if version is not defined %}
-{% set version = "23.1.6" %}
-{% endif %}
-{% set major_ver = version.split(".")[0] %}
-{% set maj_min = major_ver ~ "." ~ version.split(".")[1] %}
-# in the past we've had to uncouple the compiler version from the version
-# of the C++ stdlib; keep the variable in case this happens again
-{% set libcxx_major = major_ver %}
+context:
+  # need fall-back because rattler-build-conda-build will
+  # render recipe at least once without configs
+  version: ${{ llvm_version or "1.0" }}
+  build_number: 36
+  major_ver: "${{ (version | split('.'))[0] }}"
+  maj_min: "${{ (version | split('.'))[:2] | join('.') }}"
+  # in the past we've had to uncouple the compiler version from the version
+  # of the C++ stdlib; keep the variable in case this happens again
+  libcxx_major: ${{ major_ver }}
 
-{% set build_number = 36 %}
-
-package:
+recipe:
   name: clang-compiler-activation
-  version: {{ version }}
-
-# # Originally this was to enable automatic updates from the bot,
-# # but that doesn't work with several LLVM versions at the same time
-# source:
-#   url: https://github.com/llvm/llvm-project/releases/download/llvmorg-{{ version.replace(".rc", "-rc") }}/llvm-project-{{ version.replace(".rc", "rc") }}.src.tar.xz
-#   sha256: 326335a830f2e32d06d0a36393b5455d17dc73e0bd1211065227ee014f92cbf8  # [version == "13.0.1"]
+  version: ${{ version }}
 
 build:
-  skip: true  # [win]
-  number: {{ build_number }}
+  skip: win
+  number: ${{ build_number }}
 
 requirements:
   build:
@@ -137,16 +131,14 @@ outputs:
         - {{ macos_machine }}-clang-cpp --version
         - {{ macos_machine }}-clang++ --version
     about:
-      home: https://llvm.org
+      homepage: https://llvm.org
       license: Apache-2.0
-      license_family: Apache
       license_file: LLVM_LICENSE.txt
       summary: clang compiler components in one package for bootstrapping clang
 
 about:
-  home: http://github.com/conda-forge/clang-compiler-activation-feedstock
+  homepage: http://github.com/conda-forge/clang-compiler-activation-feedstock
   license: BSD-3-Clause
-  license_family: BSD
   license_file: LICENSE.txt
   summary: clang compilers for conda-build 3
 
