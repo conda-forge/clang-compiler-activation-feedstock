@@ -17,14 +17,29 @@ build:
   skip: win
   number: ${{ build_number }}
 
-requirements:
-  build:
-    - cctools_{{ target_platform }}  # [osx]
-    - libcxx {{ libcxx_major }}
-    - gcc_{{ target_platform }}      # [linux]
-    - clang {{ version }}            # [osx]
-
 outputs:
+  - staging:
+      name: cca-stage
+    build:
+      script:
+        file: build.sh
+        # this is due to rattler-build not detecting used variables in build scripts,
+        # see https://github.com/prefix-dev/rattler-build/issues/2587
+        env:
+          cross_target_platform: ${{ cross_target_platform }}
+          macos_machine: ${{ macos_machine }}
+          meson_cpu_family: ${{ meson_cpu_family }}
+          uname_kernel_release: ${{ uname_kernel_release }}
+          uname_machine: ${{ uname_machine }}
+    requirements:
+      build:
+        - libcxx ${{ libcxx_major }}.*
+        - if: linux
+          then: gcc_${{ target_platform }}
+          else:
+            - cctools_${{ target_platform }}
+            - clang ==${{ version }}
+
   - name: clang_impl_{{ cross_target_platform }}
     script: install-clang_impl.sh
     build:
