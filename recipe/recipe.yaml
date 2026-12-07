@@ -76,20 +76,27 @@ outputs:
           - ${{ macos_machine }}-clang --version
           - ${{ macos_machine }}-clang-cpp --version
 
-  - name: clang_{{ cross_target_platform }}
-    script: install-clang.sh
+  - package:
+      name: clang_${{ cross_target_platform }}
+    inherit: cca-stage
+    build:
+      script:
+        file: install-clang.sh
+        env:
+          # rattler-build must set PKG_* variables by default
+          PKG_NAME: clang_${{ cross_target_platform }}
     requirements:
       run:
-        - clang_impl_{{ cross_target_platform }} {{ version }}
-        - clang_impl_{{ target_platform }} {{ version }}
-        - cctools_{{ cross_target_platform }}
-        - sdkroot_env_{{ cross_target_platform }}
-    test:
-      commands:
-        - ${CC} --version
-        - ${CPP} --version
-        - ${CC_FOR_BUILD} --version
-        - ${CPP_FOR_BUILD} --version
+        - clang_impl_${{ cross_target_platform }} ==${{ version }}
+        - clang_impl_${{ target_platform }}       ==${{ version }}
+        - cctools_${{ cross_target_platform }}
+        - sdkroot_env_${{ cross_target_platform }}
+    tests:
+      - script:
+          - ${CC} --version
+          - ${CPP} --version
+          - ${CC_FOR_BUILD} --version
+          - ${CPP_FOR_BUILD} --version
 
   - name: clangxx_impl_{{ cross_target_platform }}
     script: install-clangxx_impl.sh
