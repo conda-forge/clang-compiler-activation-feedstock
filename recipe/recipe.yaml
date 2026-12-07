@@ -40,25 +40,41 @@ outputs:
             - cctools_${{ target_platform }}
             - clang ==${{ version }}
 
-  - name: clang_impl_{{ cross_target_platform }}
-    script: install-clang_impl.sh
+  - package:
+      name: clang_impl_${{ cross_target_platform }}
+    inherit: cca-stage
     build:
       # native package is built in clangdev-feedstock
-      skip: true  # [cross_target_platform == target_platform]
+      skip: cross_target_platform == target_platform
+      script:
+        file: install-clang_impl.sh
+        env:
+          PKG_VERSION: ${{ version }}
+          macos_machine: ${{ macos_machine }}
     requirements:
-      - clang-{{ major_ver }}
-      - cctools_impl_{{ cross_target_platform }}
-      - ld64_{{ cross_target_platform }} * llvm{{ maj_min.replace(".", "_") }}_*
-      # This brings in libraries for linux too. Split this again?
-      - compiler-rt {{ version }}
-      # For OSX, compiler-rt library includes both x86_64 and arm64.
-      # Therefore `compiler-rt_osx-64` and `compiler-rt_osx-arm64` are basically the same
-      # and clobber each other. Don't bring both here.
-      - compiler-rt_{{ cross_target_platform }} {{ version }}     # [linux]
-    test:
-      commands:
-        - {{ macos_machine }}-clang --version
-        - {{ macos_machine }}-clang-cpp --version
+      host:
+        - cctools_impl_${{ cross_target_platform }}
+        - clang-${{ major_ver }}
+        - ld64_${{ cross_target_platform }} * llvm${{ maj_min | replace(".", "_") }}_*
+        # This brings in libraries for linux too. Split this again?
+        - compiler-rt ==${{ version }}
+        # For OSX, compiler-rt library includes both x86_64 and arm64.
+        # Therefore `compiler-rt_osx-64` and `compiler-rt_osx-arm64` are basically the same
+        # and clobber each other. Don't bring both here.
+        - if: linux
+          then: compiler-rt_${{ cross_target_platform }} ${{ version }}.*
+      run:
+        # as in host
+        - cctools_impl_${{ cross_target_platform }}
+        - clang-${{ major_ver }}
+        - ld64_${{ cross_target_platform }} * llvm${{ maj_min | replace(".", "_") }}_*
+        - compiler-rt ==${{ version }}
+        - if: linux
+          then: compiler-rt_${{ cross_target_platform }} ${{ version }}.*
+    tests:
+      - script:
+          - ${{ macos_machine }}-clang --version
+          - ${{ macos_machine }}-clang-cpp --version
 
   - name: clang_{{ cross_target_platform }}
     script: install-clang.sh
