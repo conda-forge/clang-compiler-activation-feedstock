@@ -2,7 +2,7 @@ context:
   # need fall-back because rattler-build-conda-build will
   # render recipe at least once without configs
   version: ${{ llvm_version or "1.0" }}
-  build_number: 36
+  build_number: 37
   major_ver: "${{ (version | split('.'))[0] }}"
   maj_min: "${{ (version | split('.'))[:2] | join('.') }}"
   # in the past we've had to uncouple the compiler version from the version
