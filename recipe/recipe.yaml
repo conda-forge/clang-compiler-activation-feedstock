@@ -1,0 +1,200 @@
+context:
+  # need fall-back because rattler-build-conda-build will
+  # render recipe at least once without configs
+  version: ${{ llvm_version or "1.0" }}
+  build_number: 37
+  major_ver: "${{ (version | split('.'))[0] }}"
+  maj_min: "${{ (version | split('.'))[:2] | join('.') }}"
+  # in the past we've had to uncouple the compiler version from the version
+  # of the C++ stdlib; keep the variable in case this happens again
+  libcxx_major: ${{ major_ver }}
+
+recipe:
+  name: clang-compiler-activation
+  version: ${{ version }}
+
+build:
+  skip: win
+  number: ${{ build_number }}
+
+outputs:
+  - staging:
+      name: cca-stage
+    build:
+      script:
+        file: build.sh
+        # this is due to rattler-build not detecting used variables in build scripts,
+        # see https://github.com/prefix-dev/rattler-build/issues/2587
+        env:
+          cross_target_platform: ${{ cross_target_platform }}
+          macos_machine: ${{ macos_machine }}
+          meson_cpu_family: ${{ meson_cpu_family }}
+          uname_kernel_release: ${{ uname_kernel_release }}
+          uname_machine: ${{ uname_machine }}
+    requirements:
+      build:
+        - libcxx ${{ libcxx_major }}.*
+        - if: linux
+          then: gcc_${{ target_platform }}
+          else:
+            - cctools_${{ target_platform }}
+            - clang ==${{ version }}
+
+  - package:
+      name: clang_impl_${{ cross_target_platform }}
+    inherit: cca-stage
+    build:
+      # native package is built in clangdev-feedstock
+      skip: cross_target_platform == target_platform
+      script:
+        file: install-clang_impl.sh
+        env:
+          PKG_VERSION: ${{ version }}
+          macos_machine: ${{ macos_machine }}
+    requirements:
+      host:
+        - cctools_impl_${{ cross_target_platform }}
+        - clang-${{ major_ver }}
+        - ld64_${{ cross_target_platform }} * llvm${{ maj_min | replace(".", "_") }}_*
+        # This brings in libraries for linux too. Split this again?
+        - compiler-rt ==${{ version }}
+        # For OSX, compiler-rt library includes both x86_64 and arm64.
+        # Therefore `compiler-rt_osx-64` and `compiler-rt_osx-arm64` are basically the same
+        # and clobber each other. Don't bring both here.
+        - if: linux
+          then: compiler-rt_${{ cross_target_platform }} ${{ version }}.*
+      run:
+        # as in host
+        - cctools_impl_${{ cross_target_platform }}
+        - clang-${{ major_ver }}
+        - ld64_${{ cross_target_platform }} * llvm${{ maj_min | replace(".", "_") }}_*
+        - compiler-rt ==${{ version }}
+        - if: linux
+          then: compiler-rt_${{ cross_target_platform }} ${{ version }}.*
+    tests:
+      - script:
+          - ${{ macos_machine }}-clang --version
+          - ${{ macos_machine }}-clang-cpp --version
+
+  - package:
+      name: clang_${{ cross_target_platform }}
+    inherit: cca-stage
+    build:
+      script:
+        file: install-clang.sh
+        env:
+          # rattler-build must set PKG_* variables by default
+          PKG_NAME: clang_${{ cross_target_platform }}
+    requirements:
+      run:
+        - clang_impl_${{ cross_target_platform }} ==${{ version }}
+        - clang_impl_${{ target_platform }}       ==${{ version }}
+        - cctools_${{ cross_target_platform }}
+        - sdkroot_env_${{ cross_target_platform }}
+    tests:
+      - script:
+          - ${CC} --version
+          - ${CPP} --version
+          - ${CC_FOR_BUILD} --version
+          - ${CPP_FOR_BUILD} --version
+
+  - package:
+      name: clangxx_impl_${{ cross_target_platform }}
+    inherit: cca-stage
+    build:
+      # native package is built in clangdev-feedstock
+      skip: cross_target_platform == target_platform
+      script:
+        file: install-clangxx_impl.sh
+        env:
+          PKG_VERSION: ${{ version }}
+          macos_machine: ${{ macos_machine }}
+    requirements:
+      run:
+        - clang-${{ major_ver }}
+        - clang_impl_${{ cross_target_platform }} ==${{ version }}
+        # all compilers here are targetting osx-*; no need to distinguish C++ stdlib implementations
+        - libcxx-devel ${{ maj_min }}.*
+    tests:
+      - script:
+        - ${{ macos_machine }}-clang++ --version
+
+  - package:
+      name: clangxx_${{ cross_target_platform }}
+    inherit: cca-stage
+    build:
+      script:
+        file: install-clangxx.sh
+        env:
+          # rattler-build must set PKG_* variables by default
+          PKG_NAME: clangxx_${{ cross_target_platform }}
+    requirements:
+      run:
+        - clangxx_impl_${{ cross_target_platform }} ==${{ version }}
+        - clangxx_impl_${{ target_platform }}       ==${{ version }}
+        - ${{ pin_subpackage("clang_" ~ cross_target_platform, exact=True) }}
+        - cctools_${{ cross_target_platform }}
+        - sdkroot_env_${{ cross_target_platform }}
+      run_exports:
+        strong:
+          - libcxx >=${{ libcxx_major }}
+    tests:
+      - script:
+          - ${CXX} --version
+          - ${CXX_FOR_BUILD} --version
+
+  - package:
+      name: clang_bootstrap_${{ cross_target_platform }}
+    inherit: cca-stage
+    build:
+      skip: not osx
+      script:
+        file: install-clang-bootstrap.sh
+      always_include_files:
+        - bin/
+        - etc/
+        - include/
+        - lib/
+        - libexec/
+        - share/
+    requirements:
+      build:
+        - if: osx
+          then: cctools_impl_${{ target_platform }}
+      host:
+        - clangxx ==${{ version }}
+        - cctools_impl_${{ cross_target_platform }}
+        - ld64_${{ cross_target_platform }}
+        - ${{ pin_subpackage("clang_" ~ cross_target_platform, exact=True) }}
+        - ${{ pin_subpackage("clangxx_" ~ cross_target_platform, exact=True) }}
+        - if: cross_target_platform is startingwith("osx")
+          then: libcxx ${{ libcxx_major }}.*
+        # hack to force the solver to work
+        - libllvm${{ major_ver }} ==${{ version }}
+      ignore_run_exports:
+        from_package:
+          - libllvm${{ major_ver }}
+          - ${{ "clang_" ~ cross_target_platform }}
+          - ${{ "clangxx_" ~ cross_target_platform }}
+    tests:
+      - script:
+          - ${{ macos_machine }}-clang --version
+          - ${{ macos_machine }}-clang-cpp --version
+          - ${{ macos_machine }}-clang++ --version
+    about:
+      homepage: https://llvm.org
+      license: Apache-2.0
+      license_file: LLVM_LICENSE.txt
+      summary: clang compiler components in one package for bootstrapping clang
+
+about:
+  homepage: http://github.com/conda-forge/clang-compiler-activation-feedstock
+  license: BSD-3-Clause
+  license_file: LICENSE.txt
+  summary: clang compilers for conda-build 3
+
+extra:
+  recipe-maintainers:
+    - isuruf
+    - katietz
+    - h-vetinari
