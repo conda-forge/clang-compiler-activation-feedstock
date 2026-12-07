@@ -119,25 +119,29 @@ outputs:
       - script:
         - ${{ macos_machine }}-clang++ --version
 
-  - name: clangxx_{{ cross_target_platform }}
-    script: install-clangxx.sh
+  - package:
+      name: clangxx_${{ cross_target_platform }}
+    inherit: cca-stage
     build:
-      # Since transitive run_exports are not currently possible
-      # (here I would like the run dependency on clangxx to pull in the run_exports from it).
-      run_exports:
-        strong:
-          - libcxx >={{ libcxx_major }}
+      script:
+        file: install-clangxx.sh
+        env:
+          # rattler-build must set PKG_* variables by default
+          PKG_NAME: clangxx_${{ cross_target_platform }}
     requirements:
       run:
-        - clangxx_impl_{{ cross_target_platform }} {{ version }}
-        - clangxx_impl_{{ target_platform }} {{ version }}
-        - {{ pin_subpackage("clang_" ~ cross_target_platform, exact=True) }}
-        - cctools_{{ cross_target_platform }}
-        - sdkroot_env_{{ cross_target_platform }}
-    test:
-      commands:
-        - ${CXX} --version
-        - ${CXX_FOR_BUILD} --version
+        - clangxx_impl_${{ cross_target_platform }} ==${{ version }}
+        - clangxx_impl_${{ target_platform }}       ==${{ version }}
+        - ${{ pin_subpackage("clang_" ~ cross_target_platform, exact=True) }}
+        - cctools_${{ cross_target_platform }}
+        - sdkroot_env_${{ cross_target_platform }}
+      run_exports:
+        strong:
+          - libcxx >=${{ libcxx_major }}
+    tests:
+      - script:
+          - ${CXX} --version
+          - ${CXX_FOR_BUILD} --version
 
   - name: clang_bootstrap_{{ cross_target_platform }}
     script: install-clang-bootstrap.sh
