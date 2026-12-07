@@ -143,21 +143,13 @@ outputs:
           - ${CXX} --version
           - ${CXX_FOR_BUILD} --version
 
-  - name: clang_bootstrap_{{ cross_target_platform }}
-    script: install-clang-bootstrap.sh
-    requirements:
-      build:
-        - cctools_impl_{{ target_platform }}  # [osx]
-      host:
-        - clangxx {{ version }}
-        - libcxx {{ libcxx_major }}      # [cross_target_platform in ("osx-64", "osx-arm64")]
-        - cctools_impl_{{ cross_target_platform }}
-        - ld64_{{ cross_target_platform }}
-        - {{ pin_subpackage('clang_' ~ cross_target_platform, exact=True) }}
-        - {{ pin_subpackage('clangxx_' ~ cross_target_platform, exact=True) }}
-        # hack to force the solver to work
-        - libllvm{{ major_ver }} {{ version }}
+  - package:
+      name: clang_bootstrap_${{ cross_target_platform }}
+    inherit: cca-stage
     build:
+      skip: not osx
+      script:
+        file: install-clang-bootstrap.sh
       always_include_files:
         - bin/
         - etc/
@@ -165,16 +157,30 @@ outputs:
         - lib/
         - libexec/
         - share/
-      ignore_run_exports_from:
-        - libllvm{{ major_ver }}
-        - {{ pin_subpackage('clang_' ~ cross_target_platform, exact=True) }}
-        - {{ pin_subpackage('clangxx_' ~ cross_target_platform, exact=True) }}
-      skip: true  # [not osx]
-    test:
-      commands:
-        - {{ macos_machine }}-clang --version
-        - {{ macos_machine }}-clang-cpp --version
-        - {{ macos_machine }}-clang++ --version
+    requirements:
+      build:
+        - if: osx
+          then: cctools_impl_${{ target_platform }}
+      host:
+        - clangxx ==${{ version }}
+        - cctools_impl_${{ cross_target_platform }}
+        - ld64_${{ cross_target_platform }}
+        - ${{ pin_subpackage("clang_" ~ cross_target_platform, exact=True) }}
+        - ${{ pin_subpackage("clangxx_" ~ cross_target_platform, exact=True) }}
+        - if: cross_target_platform is startingwith("osx")
+          then: libcxx ${{ libcxx_major }}.*
+        # hack to force the solver to work
+        - libllvm${{ major_ver }} ==${{ version }}
+      ignore_run_exports:
+        from_package:
+          - libllvm${{ major_ver }}
+          - ${{ "clang_" ~ cross_target_platform }}
+          - ${{ "clangxx_" ~ cross_target_platform }}
+    tests:
+      - script:
+          - ${{ macos_machine }}-clang --version
+          - ${{ macos_machine }}-clang-cpp --version
+          - ${{ macos_machine }}-clang++ --version
     about:
       homepage: https://llvm.org
       license: Apache-2.0
