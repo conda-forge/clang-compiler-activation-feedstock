@@ -98,23 +98,26 @@ outputs:
           - ${CC_FOR_BUILD} --version
           - ${CPP_FOR_BUILD} --version
 
-  - name: clangxx_impl_{{ cross_target_platform }}
-    script: install-clangxx_impl.sh
+  - package:
+      name: clangxx_impl_${{ cross_target_platform }}
+    inherit: cca-stage
     build:
       # native package is built in clangdev-feedstock
-      skip: true  # [cross_target_platform == target_platform]
+      skip: cross_target_platform == target_platform
+      script:
+        file: install-clangxx_impl.sh
+        env:
+          PKG_VERSION: ${{ version }}
+          macos_machine: ${{ macos_machine }}
     requirements:
       run:
-        - clang-{{ major_ver }}
-        - clang_impl_{{ cross_target_platform }} {{ version }}
-        - libcxx-devel {{ maj_min }}
-    test:
-      commands:
-        - echo {{ MACOSX_DEPLOYMENT_TARGET }}  # [linux]
-        - echo {{ uname_kernel_release }}
-        - echo {{ uname_machine }}
-        - echo {{ meson_cpu_family }}
-        - {{ macos_machine }}-clang++ --version
+        - clang-${{ major_ver }}
+        - clang_impl_${{ cross_target_platform }} ==${{ version }}
+        # all compilers here are targetting osx-*; no need to distinguish C++ stdlib implementations
+        - libcxx-devel ${{ maj_min }}.*
+    tests:
+      - script:
+        - ${{ macos_machine }}-clang++ --version
 
   - name: clangxx_{{ cross_target_platform }}
     script: install-clangxx.sh
